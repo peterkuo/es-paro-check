@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="author" content="TaiOne">
+  <meta name="theme-color" content="#f5f3ec">
+  <meta name="description" content="ES Paro Unemployment Calc — offline SEPE Spain contributory unemployment calculator (360–2160+ days, 70%/60% rates, and IPREM min/max caps by children).">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="ES Paro Unemployment Calc">
+  <meta property="og:description" content="Calculate Spain SEPE contributory unemployment benefit (Paro) offline: 4–24 month duration, 70%/60% phases, and 2025–2026 IPREM caps.">
+  <title>ES Paro Unemployment Calc</title>
+  <!-- web:head -->
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/app-192.png">
+  <link rel="apple-touch-icon" href="./icons/app-180.png">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./version.js"></script>
+  <script defer src="./locales.js"></script>
+  <script defer src="./calc.js"></script>
+  <script defer src="./app.js"></script>
+  <script defer src="./site.js"></script>
+  <script defer src="./download.js"></script>
+  <script defer src="./versions.js"></script>
+  <!-- /web:head -->
+</head>
+<body>
+  <main>
+    <header class="topbar">
+      <div class="brand">
+        <div class="title-row">
+          <strong id="appTitle">ES Paro Unemployment Calc</strong>
+          <span class="region-badge" data-text="regionBadge">ES Only</span>
+        </div>
+        <span class="ver-wrap" dir="ltr">
+          <small id="version"></small>
+          <small class="beta-tag">· Beta</small>
+          <small class="byline">by TaiOne</small>
+        </span>
+      </div>
+      <div class="top-actions">
+        <select id="language" aria-label="Language"></select>
+        <button id="help" type="button" aria-label="Help" aria-haspopup="dialog">?</button>
+      </div>
+    </header>
+
+    <section class="card hero-card" aria-live="polite">
+      <div class="hero-head">
+        <span class="label" data-text="heroLabel">Phase 1 monthly gross (Months 1–6 · 70%)</span>
+        <span id="statusPill" class="status-pill" data-status="eligible">Eligible · 70% → 60%</span>
+      </div>
+      <div class="hero-metric">
+        <output id="heroMonthly" dir="ltr">€1,225.00</output>
+        <span class="hero-unit" data-text="perMonth">/ mo</span>
+        <span id="heroDuration" class="sub-metric num">12 months (360 days)</span>
+      </div>
+      <div class="hero-foot">
+        <span class="muted" data-text="heroPhase2Label">Phase 2 (Month 7+ · 60%)</span>
+        <strong id="heroPhase2Value" class="num" dir="ltr">€1,080.00</strong>
+      </div>
+      <div id="heroNetLine" class="muted num"></div>
+    </section>
+
+    <section class="card controls-card">
+      <div class="field">
+        <label for="baseReg" class="label" data-text="baseLabel">Monthly Base Reguladora (EUR, incl. extra pay)</label>
+        <div class="stepper">
+          <button id="baseDown" type="button" aria-label="-100">−100</button>
+          <input id="baseReg" type="number" inputmode="decimal" min="300" max="6000" step="25" value="1800">
+          <button id="baseUp" type="button" aria-label="+100">+100</button>
+        </div>
+        <input id="baseRange" type="range" min="400" max="4900" step="25" value="1800" aria-label="Base reguladora slider">
+        <small class="muted" data-text="baseHint"></small>
+      </div>
+
+      <div class="field">
+        <label for="daysWorked" class="label" data-text="daysLabel">Contributed days (last 6 years)</label>
+        <div class="stepper">
+          <button id="daysDown" type="button" aria-label="-180">−180</button>
+          <input id="daysWorked" type="number" inputmode="numeric" min="0" max="3600" step="30" value="1080">
+          <button id="daysUp" type="button" aria-label="+180">+180</button>
+        </div>
+        <input id="daysRange" type="range" min="0" max="2340" step="30" value="1080" aria-label="Contributed days slider">
+        <div class="pill-row" role="group" aria-label="Contribution milestones">
+          <button type="button" class="pill-sm" data-days="360">360d · 4m</button>
+          <button type="button" class="pill-sm" data-days="720">720d · 8m</button>
+          <button type="button" class="pill-sm" data-days="1080">1080d · 12m</button>
+          <button type="button" class="pill-sm" data-days="1440">1440d · 16m</button>
+          <button type="button" class="pill-sm" data-days="2160">2160d · 24m</button>
+        </div>
+        <small id="nextBracketHint" class="muted num"></small>
+      </div>
+
+      <div class="field">
+        <span class="label" data-text="childrenLabel">Dependent children (Hijos a cargo)</span>
+        <div class="seg-row" role="group">
+          <button type="button" class="seg-btn" data-children="0">
+            <strong data-text="child0">0 children</strong>
+            <small dir="ltr">175% IPREM</small>
+          </button>
+          <button type="button" class="seg-btn" data-children="1">
+            <strong data-text="child1">1 child</strong>
+            <small dir="ltr">200% IPREM</small>
+          </button>
+          <button type="button" class="seg-btn" data-children="2">
+            <strong data-text="child2">2+ children</strong>
+            <small dir="ltr">225% IPREM</small>
+          </button>
+        </div>
+        <small id="capsSummary" class="muted num"></small>
+      </div>
+    </section>
+
+    <section class="card chart-card">
+      <div class="chart-head">
+        <h2 class="chart-title" data-text="chartTitle">24-Month Benefit Timeline (EUR / month)</h2>
+        <div class="legend" dir="ltr">
+          <span class="leg-item"><i class="swatch swatch-p1"></i><span data-text="legendPhase1">M1–6 (70%)</span></span>
+          <span class="leg-item"><i class="swatch swatch-p2"></i><span data-text="legendPhase2">M7–24 (60%)</span></span>
+          <span class="leg-item"><i class="swatch swatch-cap"></i><span data-text="legendCap">IPREM max</span></span>
+        </div>
+      </div>
+
+      <div class="svg-wrap">
+        <svg id="paroSvg" viewBox="0 0 640 210" role="img" aria-label="Monthly Paro benefit timeline"></svg>
+      </div>
+
+      <div class="breakdown-grid">
+        <div class="bd-cell">
+          <span data-text="bdPhase1">Phase 1 (M1–6)</span>
+          <strong id="bdPhase1" class="num accent-text" dir="ltr">€0</strong>
+        </div>
+        <div class="bd-cell">
+          <span data-text="bdPhase2">Phase 2 (M7+)</span>
+          <strong id="bdPhase2" class="num" dir="ltr">€0</strong>
+        </div>
+        <div class="bd-cell">
+          <span data-text="bdTotalGross">Total gross</span>
+          <strong id="bdTotalGross" class="num" dir="ltr">€0</strong>
+        </div>
+        <div class="bd-cell">
+          <span data-text="bdNetEst">Phase 1 net (pre-IRPF)</span>
+          <strong id="bdNetEst" class="num" dir="ltr">€0</strong>
+        </div>
+      </div>
+
+      <div class="action-row">
+        <button id="copySummary" type="button" class="btn-secondary">
+          <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          <span data-text="copySummary">Copy summary</span>
+        </button>
+        <button id="resetBtn" type="button" class="btn-ghost" data-text="reset">Reset</button>
+      </div>
+      <p id="disclaimerShort" class="disclaimer" data-text="disclaimerShort"></p>
+    </section>
+  </main>
+
+  <dialog aria-labelledby="guide">
+    <form method="dialog">
+      <h2 id="guide" data-text="help">Help &amp; SEPE Rules</h2>
+      <button id="close" aria-label="Close">×</button>
+    </form>
+
+    <button id="share" type="button" data-text="share">Share</button>
+
+    <section class="help-section">
+      <h3 data-text="jornadaHeading">Contract Hours (Coeficiente de parcialidad)</h3>
+      <div class="jornada-row" role="group">
+        <button type="button" class="rule-btn" data-jornada="100" dir="ltr">100%</button>
+        <button type="button" class="rule-btn" data-jornada="75" dir="ltr">75%</button>
+        <button type="button" class="rule-btn" data-jornada="50" dir="ltr">50%</button>
+        <button type="button" class="rule-btn" data-jornada="25" dir="ltr">25%</button>
+      </div>
+      <p data-text="jornadaNote"></p>
+    </section>
+
+    <section class="help-section">
+      <h3 data-text="regionHeading">Applicable Region &amp; 2025–2026 Constants</h3>
+      <p data-text="regionNotice"></p>
+    </section>
+
+    <!-- web:install -->
+    <button id="update" type="button" data-text="checkUpdate" hidden>Check for updates and install</button>
+    <p data-text="browserUpdates"></p>
+    <span id="updateStatus" role="status"></span>
+    <a id="offline" href="./offline.html" download="es-paro-check.html">
+      <span data-text="download">Download offline HTML</span> <small dir="ltr">Ctrl+S · ⌘S</small>
+    </a>
+    <p data-text="downloadHelp"></p>
+    <details id="versions">
+      <summary data-text="pastTitle">Version history</summary>
+      <div class="current-version"><span data-text="pastCurrent">Current version</span> <bdi id="activeVersion" dir="ltr"></bdi></div>
+      <p data-text="pastHint"></p>
+      <p id="versionNotice" role="status" hidden></p>
+      <ul id="pastVersions"></ul>
+      <button id="allVersions" type="button" data-text="pastAll" hidden>Show all versions</button>
+    </details>
+    <h3>iPhone / iPad</h3>
+    <p data-text="installApple"></p>
+    <h3>Android</h3>
+    <p data-text="installAndroid"></p>
+    <!-- /web:install -->
+
+    <footer>
+      <p data-text="author"></p>
+      <div class="footer-links">
+        <a id="moreApps" href="https://peterkuo.github.io/webApps/" target="_blank" rel="noopener noreferrer" data-text="moreApps">More apps by TaiOne ↗</a>
+        <a id="feedback" href="https://peterkuo.github.io/webApps/feedback/?app=es-paro-check&amp;lang=en" target="_blank" rel="noopener noreferrer" data-text="feedback">Report issue / suggestion / wish</a>
+        <a href="./LICENSE" dir="ltr">© 2026 TaiOne · MIT License</a>
+      </div>
+    </footer>
+  </dialog>
+
+  <div id="toast" popover="manual" role="status" aria-live="polite">
+    <span id="toastText"></span>
+    <button id="undoBtn" type="button" hidden data-text="undo">Undo</button>
+  </div>
+</body>
+</html>
