@@ -32,6 +32,7 @@
 }
 
 body {
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: calc(env(safe-area-inset-top, 0px) + var(--top-gap)) max(14px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
   min-height: 100vh;
@@ -41,6 +42,7 @@ body {
 }
 
 main {
+  grid-template-columns: minmax(0, 1fr);
   width: min(100%, 48rem);
   min-width: 0;
   display: grid;
@@ -53,30 +55,37 @@ main {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .brand {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
 .title-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .title-row strong {
   font-size: 1.06rem;
   font-weight: 700;
   letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .region-badge {
+  flex: 0 0 auto;
+  white-space: nowrap;
   font-size: 0.72rem;
   font-weight: 600;
   padding: 2px 7px;
@@ -102,7 +111,7 @@ main {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-inline-start: auto;
+  flex: 0 0 auto;
 }
 
 button, select, input[type="number"], #offline {
@@ -129,6 +138,7 @@ button:active { filter: brightness(0.92) }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
 
 .card {
+  grid-template-columns: minmax(0, 1fr);
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -165,6 +175,17 @@ button:active { filter: brightness(0.92) }
 .status-pill[data-status="capped"],
 .status-pill[data-status="floored"] { background: var(--warn-soft); color: var(--warn) }
 .status-pill[data-status="ineligible"] { background: var(--danger-soft); color: var(--danger) }
+
+.review-notice {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--warn-soft);
+  border: 1px solid #e6d1a8;
+  color: var(--warn);
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
 
 .hero-metric {
   display: flex;
@@ -209,6 +230,7 @@ button:active { filter: brightness(0.92) }
 .accent-text { color: var(--accent) }
 
 .field {
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: 6px;
   min-width: 0;
@@ -562,3 +584,33 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere }
     scroll-behavior: auto !important;
   }
 }
+
+@media (max-width: 600px) {
+  :root { --top-gap: 12px; }
+  .title-row strong { font-size: 0.96rem; }
+  .region-badge { font-size: 0.68rem; padding: 1px 6px; }
+  .ver-wrap { font-size: 0.76rem; }
+}
+
+@media (min-width: 960px) {
+  :root { --top-gap: 22px; }
+  main {
+    width: min(100%, 68rem);
+    grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
+    grid-template-areas:
+      "header header"
+      "notice notice"
+      "controls hero"
+      "controls chart";
+    gap: 14px 16px;
+    align-items: start;
+  }
+  .topbar { grid-area: header; }
+  #lawReviewNotice { grid-area: notice; }
+  .controls-card { grid-area: controls; padding: 16px 18px; gap: 14px; }
+  .hero-card { grid-area: hero; padding: 16px 18px; }
+  .chart-card { grid-area: chart; padding: 14px 18px; gap: 10px; }
+  #paroSvg { max-height: 220px; }
+}
+
+dialog #language { max-width: 100%; min-height: 44px; margin-block: 8px; }

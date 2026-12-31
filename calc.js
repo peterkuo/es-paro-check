@@ -1,182 +1,280 @@
 'use strict';
 
-// Spain SEPE Prestación contributiva por desempleo (Paro) calculation engine (2025-2026).
-// Reference constants:
-// - Monthly IPREM (2025-2026 prorrogado): €600.00 -> with 1/6 extra pay factor: €700.00/mo
-// - Duration scale (days contributed in last 6 years): 360-2160+ days -> 120-720 days (4-24 months)
-// - Rates: 70% of Base Reguladora (days 1-180) / 60% of Base Reguladora (day 181+)
-// - Caps (at 100% jornada): Min 80% (0 children) / 107% (1+ children); Max 175% (0) / 200% (1) / 225% (2+)
-// - Employee SS contribution: 4.70% Contingencias Comunes + 0.15% MEI = 4.85% on Base Reguladora
+// Single-engine Spain SEPE Paro compatibility adapter backed by calculator-kit.
+// Source of truth: tools/calculator-kit/descriptor.json -> calc-kit.js + calc-descriptor.js.
+// Preserves legacy API (IPREM_MONTHLY, DURATION_BRACKETS, normalizeConfig, computeDuration,
+// getCaps, computeParo) with exact BigInt HALF_UP arithmetic (zero IEEE-754 float drift).
 
-const IPREM_MONTHLY = 600;
-const IPREM_INC_MONTHLY = 700; // 600 * (7 / 6)
-const SS_CONTRIB_RATE = 0.0485; // 4.70% CC + 0.15% MEI (2025-2026)
+(function (root) {
+  const CK = (typeof module !== 'undefined' && module.exports)
+    ? require('./calc-kit.js')
+    : root.CalculatorKit;
+  const DESC = (typeof module !== 'undefined' && module.exports)
+    ? require('./calc-descriptor.js')
+    : root.CalculatorDescriptor;
 
-const DURATION_BRACKETS = [
-  { minDays: 360, maxDays: 539, paroDays: 120, months: 4 },
-  { minDays: 540, maxDays: 719, paroDays: 180, months: 6 },
-  { minDays: 720, maxDays: 899, paroDays: 240, months: 8 },
-  { minDays: 900, maxDays: 1079, paroDays: 300, months: 10 },
-  { minDays: 1080, maxDays: 1259, paroDays: 360, months: 12 },
-  { minDays: 1260, maxDays: 1439, paroDays: 420, months: 14 },
-  { minDays: 1440, maxDays: 1619, paroDays: 480, months: 16 },
-  { minDays: 1620, maxDays: 1799, paroDays: 540, months: 18 },
-  { minDays: 1800, maxDays: 1979, paroDays: 600, months: 20 },
-  { minDays: 1980, maxDays: 2159, paroDays: 660, months: 22 },
-  { minDays: 2160, maxDays: Infinity, paroDays: 720, months: 24 }
-];
+  if (!CK || !DESC) {
+    throw new Error('es-paro-check: calc-kit.js and calc-descriptor.js must load before calc.js');
+  }
 
-function clampNumber(val, min, max, fallback) {
-  const n = Number(val);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.min(max, Math.max(min, n));
-}
+  const ENGINE = CK.createCalculatorEngine(DESC);
+  const DEFAULT_EVAL_DATE = '2026-01-01';
 
-function roundCents(val) {
-  return Math.round((Number(val) || 0) * 100) / 100;
-}
+  const LAW_META = Object.freeze({
+    region: 'ES',
+    jurisdiction: 'ES-National',
+    taxYear: '2026',
+    effectiveFrom: '2026-01-01',
+    effectiveTo: '2026-12-31',
+    reviewDue: '2027-01-15',
+    authority: 'Servicio Público de Empleo Estatal (SEPE) / BOE (LGSS Arts. 266–270)',
+    officialUrl: 'https://www.sepe.es/HomeSepe/Personas/distributiva-prestaciones/quiero-cobrar-el-paro.html',
+    checkedAt: '2026-12-31',
+    timeZone: 'Europe/Madrid'
+  });
 
-function normalizeConfig(input = {}) {
-  const baseReguladora = roundCents(clampNumber(input.baseReguladora, 300, 6000, 1800));
-  const daysWorked = Math.round(clampNumber(input.daysWorked, 0, 3600, 1080));
-  const childrenRaw = String(input.children ?? '0');
-  const children = ['0', '1', '2'].includes(childrenRaw) ? childrenRaw : '0';
-  const jornadaPct = Math.round(clampNumber(input.jornadaPct, 10, 100, 100));
-  return { baseReguladora, daysWorked, children, jornadaPct };
-}
+  const STORAGE_KEYS = Object.freeze({
+    language: 'es-paro-check.language',
+    stateV1: 'es-paro-check.state.v1',
+    stateV2: 'es-paro-check.state.v2'
+  });
 
-function computeDuration(daysWorked) {
-  const days = Math.max(0, Math.round(Number(daysWorked) || 0));
-  if (days < 360) {
+  const IPREM_MONTHLY = 600;
+  const IPREM_INC_MONTHLY = 700; // 600 * (7 / 6)
+  const SS_CONTRIB_RATE = 0.0485; // 4.70% CC + 0.15% MEI (2025-2026)
+
+  const DURATION_BRACKETS = Object.freeze([
+    { minDays: 360, maxDays: 539, paroDays: 120, months: 4 },
+    { minDays: 540, maxDays: 719, paroDays: 180, months: 6 },
+    { minDays: 720, maxDays: 899, paroDays: 240, months: 8 },
+    { minDays: 900, maxDays: 1079, paroDays: 300, months: 10 },
+    { minDays: 1080, maxDays: 1259, paroDays: 360, months: 12 },
+    { minDays: 1260, maxDays: 1439, paroDays: 420, months: 14 },
+    { minDays: 1440, maxDays: 1619, paroDays: 480, months: 16 },
+    { minDays: 1620, maxDays: 1799, paroDays: 540, months: 18 },
+    { minDays: 1800, maxDays: 1979, paroDays: 600, months: 20 },
+    { minDays: 1980, maxDays: 2159, paroDays: 660, months: 22 },
+    { minDays: 2160, maxDays: Infinity, paroDays: 720, months: 24 }
+  ]);
+
+  function clampNumber(val, min, max, fallback) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+  }
+
+  function minorToEur(bigVal) {
+    return CK.toSafeIntegerOrThrow(bigVal) / 100;
+  }
+
+  function exactRoundEur(val) {
+    const minor = CK.roundMajorNumberToMinorBigInt(Number(val) || 0, 2, 'HALF_UP');
+    return minorToEur(minor);
+  }
+
+  function normalizeConfig(input = {}) {
+    const safe = input && typeof input === 'object' ? input : {};
+    const baseReguladora = exactRoundEur(clampNumber(safe.baseReguladora, 300, 6000, 1800));
+    const daysWorked = Math.round(clampNumber(safe.daysWorked, 0, 3600, 1080));
+    const childrenRaw = String(safe.children ?? '0');
+    const children = ['0', '1', '2'].includes(childrenRaw) ? childrenRaw : '0';
+    const jornadaPct = Math.round(clampNumber(safe.jornadaPct, 10, 100, 100));
+    return { baseReguladora, daysWorked, children, jornadaPct };
+  }
+
+  function isValidStateV1(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+    const base = Number(raw.baseReguladora);
+    const days = Number(raw.daysWorked);
+    const jornada = Number(raw.jornadaPct);
+    const kids = String(raw.children ?? '');
+    if (!Number.isFinite(base) || base < 300 || base > 6000) return false;
+    if (!Number.isInteger(days) || days < 0 || days > 3600) return false;
+    if (!['0', '1', '2'].includes(kids)) return false;
+    if (!Number.isInteger(jornada) || jornada < 10 || jornada > 100) return false;
+    return true;
+  }
+
+  function transformStateV1ToV2(v1) {
+    const cfg = normalizeConfig(v1);
+    const baseMinor = CK.roundMajorNumberToMinorBigInt(cfg.baseReguladora, 2, 'HALF_UP');
     return {
-      eligible: false,
-      paroDays: 0,
-      months: 0,
-      phase1Days: 0,
-      phase2Days: 0,
-      phase1Months: 0,
-      phase2Months: 0,
-      nextBracketDays: 360,
-      daysToNext: 360 - days,
-      nextMonths: 4
+      schemaVersion: 2,
+      baseReguladora: CK.formatMinorToDecimalString(baseMinor, 2, '.'),
+      daysWorked: String(cfg.daysWorked),
+      children: cfg.children,
+      jornadaPct: String(cfg.jornadaPct)
     };
   }
-  const idx = Math.min(DURATION_BRACKETS.length - 1, Math.floor((days - 360) / 180));
-  const bracket = DURATION_BRACKETS[idx];
-  const phase1Days = Math.min(180, bracket.paroDays);
-  const phase2Days = Math.max(0, bracket.paroDays - 180);
-  const next = idx < DURATION_BRACKETS.length - 1 ? DURATION_BRACKETS[idx + 1] : null;
-  return {
-    eligible: true,
-    paroDays: bracket.paroDays,
-    months: bracket.months,
-    phase1Days,
-    phase2Days,
-    phase1Months: phase1Days / 30,
-    phase2Months: phase2Days / 30,
-    nextBracketDays: next ? next.minDays : null,
-    daysToNext: next ? next.minDays - days : 0,
-    nextMonths: next ? next.months : null
-  };
-}
 
-function getCaps(childrenCount, jornadaPct = 100) {
-  const kids = Number(childrenCount) || 0;
-  const factor = clampNumber(jornadaPct, 10, 100, 100) / 100;
-  const minPct = kids >= 1 ? 1.07 : 0.80;
-  const maxPct = kids >= 2 ? 2.25 : kids === 1 ? 2.00 : 1.75;
-  return {
-    minCap: roundCents(IPREM_INC_MONTHLY * minPct * factor),
-    maxCap: roundCents(IPREM_INC_MONTHLY * maxPct * factor),
-    minPct: Math.round(minPct * 100),
-    maxPct: Math.round(maxPct * 100)
-  };
-}
-
-function computeParo(input = {}) {
-  const cfg = normalizeConfig(input);
-  const duration = computeDuration(cfg.daysWorked);
-  const caps = getCaps(cfg.children, cfg.jornadaPct);
-
-  const rawPhase1 = roundCents(cfg.baseReguladora * 0.70);
-  const rawPhase2 = roundCents(cfg.baseReguladora * 0.60);
-
-  const clampCap = v => Math.min(caps.maxCap, Math.max(caps.minCap, v));
-  const phase1Monthly = duration.eligible ? roundCents(clampCap(rawPhase1)) : 0;
-  const phase2Monthly = duration.eligible && duration.phase2Months > 0
-    ? roundCents(clampCap(rawPhase2))
-    : 0;
-
-  let phase1CapState = 'normal';
-  if (!duration.eligible) phase1CapState = 'ineligible';
-  else if (rawPhase1 > caps.maxCap) phase1CapState = 'max';
-  else if (rawPhase1 < caps.minCap) phase1CapState = 'min';
-
-  let phase2CapState = 'none';
-  if (duration.eligible && duration.phase2Months > 0) {
-    if (rawPhase2 > caps.maxCap) phase2CapState = 'max';
-    else if (rawPhase2 < caps.minCap) phase2CapState = 'min';
-    else phase2CapState = 'normal';
-  }
-
-  const ssMonthly = duration.eligible ? roundCents(cfg.baseReguladora * SS_CONTRIB_RATE) : 0;
-  const phase1NetMonthly = duration.eligible ? Math.max(0, roundCents(phase1Monthly - ssMonthly)) : 0;
-  const phase2NetMonthly = (duration.eligible && duration.phase2Months > 0)
-    ? Math.max(0, roundCents(phase2Monthly - ssMonthly))
-    : 0;
-
-  const totalGross = roundCents(
-    phase1Monthly * duration.phase1Months + phase2Monthly * duration.phase2Months
-  );
-  const totalSS = roundCents(ssMonthly * duration.months);
-  const totalNetPreIrpf = Math.max(0, roundCents(totalGross - totalSS));
-
-  const timeline = [];
-  for (let m = 1; m <= 24; m++) {
-    if (!duration.eligible || m > duration.months) {
-      timeline.push({ month: m, active: false, phase: 0, gross: 0, net: 0 });
-    } else if (m <= 6) {
-      timeline.push({ month: m, active: true, phase: 1, gross: phase1Monthly, net: phase1NetMonthly });
-    } else {
-      timeline.push({ month: m, active: true, phase: 2, gross: phase2Monthly, net: phase2NetMonthly });
+  function projectStateV2ToV1(v2) {
+    if (!v2 || typeof v2 !== 'object' || v2.schemaVersion !== 2) {
+      return { lossless: false, v1State: null };
     }
+    const baseParsed = CK.parseStrictInputNumber(String(v2.baseReguladora ?? ''), {
+      digits: 2, decimal: '.', group: ',', allowGrouping: true, signed: false,
+      min: 30000n, max: 600000n
+    });
+    const daysParsed = CK.parseStrictInputNumber(String(v2.daysWorked ?? ''), {
+      digits: 0, decimal: '.', group: ',', allowGrouping: true, signed: false,
+      min: 0n, max: 3600n
+    });
+    const jornadaParsed = CK.parseStrictInputNumber(String(v2.jornadaPct ?? ''), {
+      digits: 0, decimal: '.', group: ',', allowGrouping: false, signed: false,
+      min: 10n, max: 100n
+    });
+    if (baseParsed.status !== 'ok' || daysParsed.status !== 'ok' || jornadaParsed.status !== 'ok') {
+      return { lossless: false, v1State: null };
+    }
+    const kids = String(v2.children ?? '');
+    if (!['0', '1', '2'].includes(kids)) return { lossless: false, v1State: null };
+    return {
+      lossless: true,
+      v1State: {
+        schemaVersion: 1,
+        baseReguladora: minorToEur(baseParsed.value),
+        daysWorked: CK.toSafeIntegerOrThrow(daysParsed.value),
+        children: kids,
+        jornadaPct: CK.toSafeIntegerOrThrow(jornadaParsed.value)
+      }
+    };
   }
 
-  let status = 'eligible';
-  if (!duration.eligible) status = 'ineligible';
-  else if (phase1CapState === 'max') status = 'capped';
-  else if (phase1CapState === 'min') status = 'floored';
+  function checkReviewStatus(now = new Date()) {
+    return CK.checkLawReviewDue(LAW_META, now);
+  }
 
-  return {
-    config: cfg,
-    duration,
-    caps,
-    rawPhase1,
-    rawPhase2,
-    phase1Monthly,
-    phase2Monthly,
-    phase1CapState,
-    phase2CapState,
-    ssMonthly,
-    phase1NetMonthly,
-    phase2NetMonthly,
-    totalGross,
-    totalSS,
-    totalNetPreIrpf,
-    timeline,
-    status
-  };
-}
+  function evaluateRaw(input, options = {}) {
+    const evalDate = options && Object.prototype.hasOwnProperty.call(options, 'evaluationDate') && options.evaluationDate !== undefined
+      ? options.evaluationDate
+      : DEFAULT_EVAL_DATE;
+    return ENGINE.evaluate(input, { evaluationDate: evalDate, now: options.now || new Date() });
+  }
 
-if (typeof module !== 'undefined') {
-  module.exports = {
+  function computeParo(input = {}, options = {}) {
+    const cfg = normalizeConfig(input);
+    const baseMinor = CK.roundMajorNumberToMinorBigInt(cfg.baseReguladora, 2, 'HALF_UP');
+    const engineInput = {
+      baseReguladora: CK.formatMinorToDecimalString(baseMinor, 2, '.'),
+      daysWorked: String(cfg.daysWorked),
+      children: cfg.children,
+      jornadaPct: String(cfg.jornadaPct)
+    };
+    const res = evaluateRaw(engineInput, options);
+    if (!res.actionsAllowed || !res.snapshot) {
+      throw new Error('es-paro-check engine evaluation failed: ' + (res.reason || 'unknown'));
+    }
+    const o = res.snapshot.outputs;
+    const isMaxBracket = cfg.daysWorked >= 2160;
+    const months = CK.toSafeIntegerOrThrow(o.months);
+    const phase1Monthly = minorToEur(o.phase1MonthlyCents);
+    const phase2Monthly = minorToEur(o.phase2MonthlyCents);
+    const phase1NetMonthly = minorToEur(o.phase1NetMonthlyCents);
+    const phase2NetMonthly = minorToEur(o.phase2NetMonthlyCents);
+    const eligible = Boolean(o.eligible);
+
+    const duration = {
+      eligible,
+      paroDays: CK.toSafeIntegerOrThrow(o.paroDays),
+      months,
+      phase1Days: CK.toSafeIntegerOrThrow(o.phase1Days),
+      phase2Days: CK.toSafeIntegerOrThrow(o.phase2Days),
+      phase1Months: CK.toSafeIntegerOrThrow(o.phase1Months),
+      phase2Months: CK.toSafeIntegerOrThrow(o.phase2Months),
+      nextBracketDays: isMaxBracket ? null : CK.toSafeIntegerOrThrow(o.nextBracketDays),
+      daysToNext: CK.toSafeIntegerOrThrow(o.daysToNext),
+      nextMonths: isMaxBracket ? null : CK.toSafeIntegerOrThrow(o.nextMonths)
+    };
+
+    const caps = {
+      minCap: minorToEur(o.minCapCents),
+      maxCap: minorToEur(o.maxCapCents),
+      minPct: CK.toSafeIntegerOrThrow(o.minPct),
+      maxPct: CK.toSafeIntegerOrThrow(o.maxPct)
+    };
+
+    const timeline = [];
+    for (let m = 1; m <= 24; m++) {
+      if (!eligible || m > months) {
+        timeline.push({ month: m, active: false, phase: 0, gross: 0, net: 0 });
+      } else if (m <= 6) {
+        timeline.push({ month: m, active: true, phase: 1, gross: phase1Monthly, net: phase1NetMonthly });
+      } else {
+        timeline.push({ month: m, active: true, phase: 2, gross: phase2Monthly, net: phase2NetMonthly });
+      }
+    }
+
+    return {
+      config: cfg,
+      duration,
+      caps,
+      rawPhase1: minorToEur(o.rawPhase1Cents),
+      rawPhase2: minorToEur(o.rawPhase2Cents),
+      phase1Monthly,
+      phase2Monthly,
+      phase1CapState: String(o.phase1CapState),
+      phase2CapState: String(o.phase2CapState),
+      ssMonthly: minorToEur(o.ssMonthlyCents),
+      phase1NetMonthly,
+      phase2NetMonthly,
+      totalGross: minorToEur(o.totalGrossCents),
+      totalSS: minorToEur(o.totalSsCents),
+      totalNetPreIrpf: minorToEur(o.totalNetPreIrpfCents),
+      timeline,
+      status: String(o.status),
+      ruleSetId: res.snapshot.ruleSetId,
+      evaluationDate: res.snapshot.evaluationDate,
+      reviewNotice: res.snapshot.reviewNotice
+    };
+  }
+
+  function computeDuration(daysWorked) {
+    return computeParo({ daysWorked }).duration;
+  }
+
+  function getCaps(childrenCount, jornadaPct = 100) {
+    const kidsNum = Number(childrenCount) || 0;
+    const kidsKey = kidsNum >= 2 ? '2' : (kidsNum === 1 ? '1' : '0');
+    return computeParo({ children: kidsKey, jornadaPct }).caps;
+  }
+
+  const api = {
+    LAW_META,
+    STORAGE_KEYS,
+    DEFAULT_EVAL_DATE,
     IPREM_MONTHLY,
     IPREM_INC_MONTHLY,
     SS_CONTRIB_RATE,
     DURATION_BRACKETS,
     normalizeConfig,
+    isValidStateV1,
+    transformStateV1ToV2,
+    projectStateV2ToV1,
+    checkReviewStatus,
+    evaluateRaw,
     computeDuration,
     getCaps,
     computeParo
   };
-}
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  } else {
+    root.LAW_META = LAW_META;
+    root.STORAGE_KEYS = STORAGE_KEYS;
+    root.DEFAULT_EVAL_DATE = DEFAULT_EVAL_DATE;
+    root.IPREM_MONTHLY = IPREM_MONTHLY;
+    root.IPREM_INC_MONTHLY = IPREM_INC_MONTHLY;
+    root.SS_CONTRIB_RATE = SS_CONTRIB_RATE;
+    root.DURATION_BRACKETS = DURATION_BRACKETS;
+    root.normalizeConfig = normalizeConfig;
+    root.isValidStateV1 = isValidStateV1;
+    root.transformStateV1ToV2 = transformStateV1ToV2;
+    root.projectStateV2ToV1 = projectStateV2ToV1;
+    root.checkReviewStatus = checkReviewStatus;
+    root.evaluateRaw = evaluateRaw;
+    root.computeDuration = computeDuration;
+    root.getCaps = getCaps;
+    root.computeParo = computeParo;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this);

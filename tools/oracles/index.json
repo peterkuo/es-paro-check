@@ -1,0 +1,654 @@
+{
+  "schemaVersion": "1.0.0",
+  "appId": "es-paro-check",
+  "cases": [
+    {
+      "id": "ES-PARO-LAW1-300D-INELIGIBLE",
+      "kind": "boundary",
+      "origin": "official-example",
+      "ruleVersion": "es-paro-2026",
+      "sourceRefs": [
+        "LAW-SPEC#Case1",
+        "SEPE-S1",
+        "BOE-LGSS-Art269"
+      ],
+      "input": {
+        "baseReguladora": "1800.00",
+        "daysWorked": "300",
+        "children": "0",
+        "jornadaPct": "100"
+      },
+      "expected": {
+        "eligible": false,
+        "paroDays": "0",
+        "months": "0",
+        "phase1MonthlyCents": "0",
+        "phase2MonthlyCents": "0",
+        "ssMonthlyCents": "0",
+        "totalGrossCents": "0",
+        "status": "ineligible"
+      },
+      "derivation": [
+        "LAW-SPEC Case 1 / LGSS Art. 266 & 269: minimum 360 contributed days required in last 6 years.",
+        "300 < 360 -> eligible=false, paroDays=0, months=0, monthly gross=€0.00, SS=€0.00, total=€0.00."
+      ]
+    },
+    {
+      "id": "ES-PARO-LAW2-1500-0K-720D",
+      "kind": "normal",
+      "origin": "official-example",
+      "ruleVersion": "es-paro-2026",
+      "sourceRefs": [
+        "LAW-SPEC#Case2",
+        "SEPE-S1",
+        "BOE-LGSS-Art270"
+      ],
+      "input": {
+        "baseReguladora": "1500.00",
+        "daysWorked": "720",
+        "children": "0",
+        "jornadaPct": "100"
+      },
+      "expected": {
+        "eligible": true,
+        "paroDays": "240",
+        "months": "8",
+        "phase1Months": "6",
+        "phase2Months": "2",
+        "phase1MonthlyCents": "105000",
+        "phase2MonthlyCents": "90000",
+        "ssMonthlyCents": "7275",
+        "phase1NetMonthlyCents": "97725",
+        "phase2NetMonthlyCents": "82725",
+        "totalGrossCents": "810000",
+        "totalSsCents": "58200",
+        "totalNetPreIrpfCents": "751800",
+        "status": "eligible"
+      },
+      "derivation": [
+        "LAW-SPEC Case 2: 720 contributed days -> 240 days (8 months: 6m Phase 1 + 2m Phase 2).",
+        "Phase 1 (70%): 1,500.00 × 0.70 = €1,050.00 (within [€560.00, €1,225.00]).",
+        "Phase 2 (60%): 1,500.00 × 0.60 = €900.00 (within [€560.00, €1,225.00]).",
+        "Worker SS (4.85% on Base Reguladora): 1,500.00 × 0.0485 = €72.75/mo.",
+        "Total gross = 1,050 × 6 + 900 × 2 = €8,100.00; Total SS = 72.75 × 8 = €582.00; Total net pre-IRPF = €7,518.00."
+      ]
+    },
+    {
+      "id": "ES-PARO-LAW3-3000-0K-2160D",
+      "kind": "boundary",
+      "origin": "official-example",
+      "ruleVersion": "es-paro-2026",
+      "sourceRefs": [
+        "LAW-SPEC#Case3",
+        "SEPE-S1",
+        "BOE-LGSS-Art270"
+      ],
+      "input": {
+        "baseReguladora": "3000.00",
+        "daysWorked": "2160",
+        "children": "0",
+        "jornadaPct": "100"
+      },
+      "expected": {
+        "eligible": true,
+        "paroDays": "720",
+        "months": "24",
+        "phase1MonthlyCents": "122500",
+        "phase2MonthlyCents": "122500",
+        "phase1CapState": "max",
+        "phase2CapState": "max",
+        "ssMonthlyCents": "14550",
+        "phase1NetMonthlyCents": "107950",
+        "totalGrossCents": "2940000",
+        "status": "capped"
+      },
+      "derivation": [
+        "LAW-SPEC Case 3: >= 2,160 contributed days -> maximum 720 days (24 months).",
+        "Raw Phase 1 = 3,000 × 0.70 = €2,100.00; Raw Phase 2 = 3,000 × 0.60 = €1,800.00.",
+        "0 children ceiling = 175% × €700.00 = €1,225.00/mo in both phases.",
+        "SS on Base Reguladora = 3,000 × 0.0485 = €145.50/mo -> net pre-IRPF €1,079.50/mo; Total gross = 1,225 × 24 = €29,400.00."
+      ]
+    },
+    {
+      "id": "ES-PARO-LAW4-3000-2K-2160D",
+      "kind": "boundary",
+      "origin": "official-example",
+      "ruleVersion": "es-paro-2026",
+      "sourceRefs": [
+        "LAW-SPEC#Case4",
+        "BOE-LGSS-Art270"
+      ],
+      "input": {
+        "baseReguladora": "3000.00",
+        "daysWorked": "2160",
+        "children": "2",
+        "jornadaPct": "100"
+      },
+      "expected": {
+        "eligible": true,
+        "paroDays": "720",
+        "months": "24",
+        "minCapCents": "74900",
+        "maxCapCents": "157500",
+        "phase1MonthlyCents": "157500",
+        "phase2MonthlyCents": "157500",
+        "ssMonthlyCents": "14550",
+        "totalGrossCents": "3780000",
+        "status": "capped"
+      },
+      "derivation": [
+        "LAW-SPEC Case 4: 2+ children ceiling = 225% × €700.00 = €1,575.00/mo; floor = 107% × €700.00 = €749.00/mo.",
+        "Raw €2,100.00 and €1,800.00 both capped at €1,575.00/mo.",
+        "Total gross over 24 months = 1,575 × 24 = €37,800.00."
+      ]
+    },
+    {
+      "id": "ES-PARO-LAW5-700-0K-360D",
+      "kind": "boundary",
+      "origin": "official-example",
+      "ruleVersion": "es-paro-2026",
+      "sourceRefs": [
+        "LAW-SPEC#Case5",
+        "BOE-LGSS-Art270"
+      ],
+      "input": {
+        "baseReguladora": "700.00",
+        "daysWorked": "360",
+        "children": "0",
+        "jornadaPct": "100"
+      },
+      "expected": {
+        "eligible": true,
+        "paroDays": "120",
+        "months": "4",
+        "phase1Months": "4",
+        "phase2Months": "0",
+        "phase1MonthlyCents": "56000",
+        "phase2MonthlyCents": "0",
+        "phase1CapState": "min",
+        "phase2CapState": "none",
+        "ssMonthlyCents": "3395",
+        "phase1NetMonthlyCents": "52605",
+        "totalGrossCents": "224000",
+        "status": "floored"
+      },
+      "derivation": [
+        "LAW-SPEC Case 5: 360 contributed days -> 120 days (4 months, all in Phase 1).",
+        "Raw 70% = 700.00 × 0.70 = €490.00 < 0-child floor (80% × €700 = €560.00) -> raised to €560.00/mo.",
+        "SS = 700.00 × 0.0485 = €33.95/mo -> net pre-IRPF €526.05/mo; Total gross = 560 × 4 = €2,240.00."
+      ]
+    },
+    {
+      "id": "ES-PARO-BOUNDARY-359D-INELIGIBLE",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "es-paro-2026",
+      "sourceRefs": [
+        "SEPE-S1",
+        "BOE-LGSS-Art269"
+      ],
+      "input": {
+        "baseReguladora": "1800.00",
+        "daysWorked": "359",
+        "children": "0",
+        "jornadaPct": "100"
+      },
+      "expected": {
+        "eligible": false,
+        "months": "0",
+        "nextBracketDays": "360",
+        "daysToNext": "1",
+        "nextMonths": "4",
+        "phase1MonthlyCents": "0",
+        "totalGrossCents": "0"
+      },
+      "derivation": [
+        "One day below minimum statutory threshold (359 vs 360 days) -> ineligible, 1 day needed to unlock 4 months."
+      ]
+    },
+    {
+      "id": "ES-PARO-BOUNDARY-540D-6M",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "es-paro-2026",
+      "sourceRefs": [
+        "SEPE-S1",
+        "BOE-LGSS-Art269"
+      ],
+      "input": {
+        "baseReguladora": "1500.00",
+        "daysWorked": "540",
+        "children": "0",
+        "jornadaPct": "100"
+      },
+      "expected": {
+        "eligible": true,
+        "paroDays": "180",
+        "months": "6",
+        "phase1Months": "6",
+        "phase2Months": "0",
+        "phase1MonthlyCents": "105000",
+        "phase2MonthlyCents": "0",
+        "phase2CapState": "none",
+        "totalGrossCents": "630000"
+      },
+      "derivation": [
+        "540 contributed days -> 180 days (6 months), completely inside Phase 1 (70%); Phase 2 = 0 months.",
+        "Total gross = 1,050.00 × 6 = €6,300.00."
+      ]
+    },
+    {
+      "id": "ES-PARO-MIXED-2000-0K-1080D",
+      "kind": "normal",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "es-paro-2026",
+      "sourceRefs": [
+        "SEPE-S1",
+        "BOE-LGSS-Art270"
+      ],
+      "input": {
+        "baseReguladora": "2000.00",
+        "daysWorked": "1080",
+        "children": "0",
+        "jornadaPct": "100"
+      },
+      "expected": {
+        "eligible": true,
+        "paroDays": "360",
+        "months": "12",
+        "phase1MonthlyCents": "122500",
+        "phase2MonthlyCents": "120000",
+        "phase1CapState": "max",
+        "phase2CapState": "normal",
+        "ssMonthlyCents": "9700",
+        "phase1NetMonthlyCents": "112800",
+        "phase2NetMonthlyCents": "110300",
+        "totalGrossCents": "1455000",
+        "totalSsCents": "116400",
+        "totalNetPreIrpfCents": "1338600",
+        "status": "capped"
+      },
+      "derivation": [
+        "1,080 days -> 12 months (6m + 6m). Raw P1 = 2,000 × 0.70 = €1,400 -> capped €1,225; Raw P2 = 2,000 × 0.60 = €1,200 (uncapped).",
+        "SS = 2,000 × 0.0485 = €97.00/mo on Base Reguladora.",
+        "Total gross = 1,225 × 6 + 1,200 × 6 = €14,550.00; Total SS = 97 × 12 = €1,164.00; Total net pre-IRPF = €13,386.00."
+      ]
+    },
+    {
+      "id": "ES-PARO-1KID-FLOOR-700-1080D",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "es-paro-2026",
+      "sourceRefs": [
+        "BOE-LGSS-Art270"
+      ],
+      "input": {
+        "baseReguladora": "700.00",
+        "daysWorked": "1080",
+        "children": "1",
+        "jornadaPct": "100"
+      },
+      "expected": {
+        "minCapCents": "74900",
+        "maxCapCents": "140000",
+        "phase1MonthlyCents": "74900",
+        "phase2MonthlyCents": "74900",
+        "status": "floored"
+      },
+      "derivation": [
+        "1 child floor = 107% × €700 = €749.00/mo; ceiling = 200% × €700 = €1,400.00/mo.",
+        "Raw €490.00 (70%) and €420.00 (60%) both raised to €749.00/mo."
+      ]
+    },
+    {
+      "id": "ES-PARO-1KID-CAP-3000-1080D",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "es-paro-2026",
+      "sourceRefs": [
+        "BOE-LGSS-Art270"
+      ],
+      "input": {
+        "baseReguladora": "3000.00",
+        "daysWorked": "1080",
+        "children": "1",
+        "jornadaPct": "100"
+      },
+      "expected": {
+        "minCapCents": "74900",
+        "maxCapCents": "140000",
+        "phase1MonthlyCents": "140000",
+        "phase2MonthlyCents": "140000",
+        "status": "capped"
+      },
+      "derivation": [
+        "1 child ceiling = 200% × €700 = €1,400.00/mo. Raw €2,100.00 and €1,800.00 both capped to €1,400.00/mo."
+      ]
+    },
+    {
+      "id": "ES-PARO-PARTTIME-50PCT-1500-1080D",
+      "kind": "normal",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "es-paro-2026",
+      "sourceRefs": [
+        "SEPE-S1",
+        "BOE-LGSS-Art270",
+        "es-paro-check/docs/KNOWLEDGE.md"
+      ],
+      "input": {
+        "baseReguladora": "1500.00",
+        "daysWorked": "1080",
+        "children": "0",
+        "jornadaPct": "50"
+      },
+      "expected": {
+        "minCapCents": "28000",
+        "maxCapCents": "61250",
+        "phase1MonthlyCents": "61250",
+        "phase2MonthlyCents": "61250",
+        "status": "capped"
+      },
+      "derivation": [
+        "50% part-time coeficiente de parcialidad scales 0-child IPREM limits by 0.5: min €560 × 0.5 = €280.00, max €1,225 × 0.5 = €612.50.",
+        "Raw €1,050.00 and €900.00 both capped to €612.50/mo."
+      ]
+    },
+    {
+      "id": "ES-PARO-HALF-CENT-1000P15-1080D",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "es-paro-2026",
+      "sourceRefs": [
+        "BOE-LGSS-Art270",
+        "HALF_UP-rounding"
+      ],
+      "input": {
+        "baseReguladora": "1000.15",
+        "daysWorked": "1080",
+        "children": "0",
+        "jornadaPct": "100"
+      },
+      "expected": {
+        "rawPhase1Cents": "70011",
+        "rawPhase2Cents": "60009",
+        "phase1MonthlyCents": "70011",
+        "phase2MonthlyCents": "60009",
+        "ssMonthlyCents": "4851",
+        "phase1NetMonthlyCents": "65160",
+        "phase2NetMonthlyCents": "55158",
+        "totalGrossCents": "780120",
+        "totalSsCents": "58212",
+        "totalNetPreIrpfCents": "721908",
+        "status": "eligible"
+      },
+      "derivation": [
+        "Exact rational arithmetic for Base €1,000.15 (detects IEEE-754 float drift 1000.15 * 0.70 = 700.1049999999999):",
+        "Phase 1 (70%): 1000.15 × 70 / 100 = 700.105 -> HALF_UP €700.11.",
+        "Phase 2 (60%): 1000.15 × 60 / 100 = 600.09 -> €600.09.",
+        "SS (4.85%): 1000.15 × 485 / 10000 = 48.507275 -> HALF_UP €48.51.",
+        "P1 net = 700.11 - 48.51 = €651.60; P2 net = 600.09 - 48.51 = €551.58.",
+        "Total gross = 700.11 × 6 + 600.09 × 6 = €7,801.20; Total SS = 48.51 × 12 = €582.12; Net = €7,219.08."
+      ]
+    }
+  ],
+  "r230Probes": {
+    "amount": {
+      "basis": "ES-PARO-AMOUNT-001: EUR Base Reguladora with 2 decimals, dot decimal, comma grouping, unsigned",
+      "digits": 2,
+      "decimal": ".",
+      "group": ",",
+      "allowGrouping": true,
+      "signed": false,
+      "empty": null,
+      "zero": 0,
+      "max": "600000",
+      "grouped": [
+        "1,800.00",
+        180000
+      ],
+      "extra": [
+        [
+          "1,800.50",
+          180050
+        ],
+        [
+          "1800.505",
+          null
+        ],
+        [
+          "1800,50",
+          null
+        ],
+        [
+          "6000.00",
+          600000
+        ],
+        [
+          "6000.01",
+          null
+        ],
+        [
+          "-100",
+          null
+        ]
+      ]
+    },
+    "fields": {
+      "baseReguladoraField": {
+        "basis": "ES-PARO-FIELD-BASE-001: Out-of-range or malformed Base Reguladora retracts phase1MonthlyCents and recovers",
+        "field": "baseReguladora",
+        "outputId": "phase1MonthlyCents",
+        "valid": [
+          "1500.00",
+          105000
+        ],
+        "cases": [
+          [
+            "",
+            null
+          ],
+          [
+            "-100",
+            null
+          ],
+          [
+            "299.99",
+            null
+          ],
+          [
+            "6000.01",
+            null
+          ],
+          [
+            "1500,50",
+            null
+          ],
+          [
+            "300.00",
+            56000
+          ],
+          [
+            "1500.00",
+            105000
+          ]
+        ]
+      },
+      "daysWorkedField": {
+        "basis": "ES-PARO-FIELD-DAYS-001: Out-of-range or non-integer contributed days retracts months and recovers",
+        "field": "daysWorked",
+        "outputId": "months",
+        "valid": [
+          "1080",
+          12
+        ],
+        "cases": [
+          [
+            "",
+            null
+          ],
+          [
+            "-1",
+            null
+          ],
+          [
+            "3601",
+            null
+          ],
+          [
+            "360.5",
+            null
+          ],
+          [
+            "359",
+            0
+          ],
+          [
+            "360",
+            4
+          ]
+        ]
+      },
+      "jornadaPctField": {
+        "basis": "ES-PARO-FIELD-JORNADA-001: Part-time hours coefficient must be integer 10..100",
+        "field": "jornadaPct",
+        "outputId": "maxCapCents",
+        "valid": [
+          "100",
+          122500
+        ],
+        "cases": [
+          [
+            "",
+            null
+          ],
+          [
+            "9",
+            null
+          ],
+          [
+            "101",
+            null
+          ],
+          [
+            "50.5",
+            null
+          ],
+          [
+            "50",
+            61250
+          ],
+          [
+            "100",
+            122500
+          ]
+        ]
+      }
+    },
+    "boundaries": {
+      "eligibility360dBoundary": {
+        "basis": "ES-PARO-LGSS-269-360D: Minimum 360 contributed days unlocks 4 months, 540 days unlocks 6 months",
+        "field": "daysWorked",
+        "outputId": "months",
+        "before": [
+          {
+            "daysWorked": "359"
+          },
+          0
+        ],
+        "at": [
+          {
+            "daysWorked": "360"
+          },
+          4
+        ],
+        "after": [
+          {
+            "daysWorked": "540"
+          },
+          6
+        ]
+      },
+      "duration2160dBoundary": {
+        "basis": "ES-PARO-LGSS-269-2160D: Duration caps at 24 months (720 days) from 2,160 contributed days",
+        "field": "daysWorked",
+        "outputId": "months",
+        "before": [
+          {
+            "daysWorked": "2159"
+          },
+          22
+        ],
+        "at": [
+          {
+            "daysWorked": "2160"
+          },
+          24
+        ],
+        "after": [
+          {
+            "daysWorked": "3000"
+          },
+          24
+        ]
+      },
+      "iprem0KidsMaxCapBoundary": {
+        "basis": "ES-PARO-LGSS-270-MAXCAP-0K: 70% reaches €1,225.00 exact at €1,750.00 base and caps above €1,750.01",
+        "field": "baseReguladora",
+        "outputId": "status",
+        "before": [
+          {
+            "baseReguladora": "1749.99",
+            "children": "0",
+            "jornadaPct": "100"
+          },
+          "eligible"
+        ],
+        "at": [
+          {
+            "baseReguladora": "1750.00",
+            "children": "0",
+            "jornadaPct": "100"
+          },
+          "eligible"
+        ],
+        "after": [
+          {
+            "baseReguladora": "1750.02",
+            "children": "0",
+            "jornadaPct": "100"
+          },
+          "capped"
+        ]
+      },
+      "iprem0KidsMinFloorBoundary": {
+        "basis": "ES-PARO-LGSS-270-MINFLOOR-0K: 70% drops below €560.00 floor at €799.99 base",
+        "field": "baseReguladora",
+        "outputId": "status",
+        "before": [
+          {
+            "baseReguladora": "799.99",
+            "children": "0",
+            "jornadaPct": "100"
+          },
+          "floored"
+        ],
+        "at": [
+          {
+            "baseReguladora": "800.00",
+            "children": "0",
+            "jornadaPct": "100"
+          },
+          "eligible"
+        ],
+        "after": [
+          {
+            "baseReguladora": "800.01",
+            "children": "0",
+            "jornadaPct": "100"
+          },
+          "eligible"
+        ]
+      }
+    }
+  }
+}

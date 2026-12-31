@@ -49,6 +49,14 @@ function showToast(message, options = {}) {
 
 function loadState() {
   try {
+    const rawV2 = localStorage.getItem('es-paro-check.state.v2');
+    if (rawV2) {
+      const parsedV2 = JSON.parse(rawV2);
+      const projected = projectStateV2ToV1(parsedV2);
+      if (projected && projected.lossless && projected.v1State) {
+        return normalizeConfig(projected.v1State);
+      }
+    }
     const raw = localStorage.getItem(stateKey);
     if (!raw) return normalizeConfig(DEFAULT_STATE);
     const parsed = JSON.parse(raw);
@@ -279,6 +287,16 @@ function render() {
   const res = computeParo(state);
   state = res.config;
 
+  // R130 / R196: Subtle amber notice when past LAW_META.reviewDue (calculations stay open)
+  const reviewBanner = el('lawReviewNotice');
+  if (reviewBanner) {
+    const notice = res.reviewNotice || checkReviewStatus(new Date());
+    reviewBanner.hidden = !notice.due;
+    if (notice.due) {
+      reviewBanner.textContent = t.lawReviewNotice.replace('{date}', LAW_META.reviewDue);
+    }
+  }
+
   // Status pill
   const pill = el('statusPill');
   const statusLabels = {
@@ -311,7 +329,7 @@ function render() {
   // Inputs sync
   const baseInput = el('baseReg');
   if (document.activeElement !== baseInput) baseInput.value = String(state.baseReguladora);
-  el('baseRange').value = String(Math.min(4900, Math.max(400, state.baseReguladora)));
+  syncAmountRange(el('baseRange'), state.baseReguladora, 300, Math.min(6000, Math.max(4900, state.baseReguladora + 25)), 25);
 
   const daysInput = el('daysWorked');
   if (document.activeElement !== daysInput) daysInput.value = String(state.daysWorked);
@@ -319,7 +337,9 @@ function render() {
 
   const nextHint = el('nextBracketHint');
   if (!res.duration.eligible) {
-    nextHint.textContent = t.nextBracketNeed.replace('{d}', String(res.duration.daysToNext));
+    nextHint.textContent = res.duration.daysToNext === 1
+      ? t.nextBracketNeedOne
+      : t.nextBracketNeed.replace('{d}', String(res.duration.daysToNext));
   } else if (res.duration.nextBracketDays) {
     nextHint.textContent = t.nextBracketAdd
       .replace('{d}', String(res.duration.daysToNext))
@@ -480,3 +500,17 @@ window.addEventListener('unhandledrejection', () => {
 });
 
 translate();
+
+// Anchor the original step at the accepted amount. Keep the window while
+// dragging so the opposite arrow can return to the starting amount.
+function syncAmountRange(range, value, low, high, step) {
+  const ticks = n => Math.floor(n / step + 1e-8);
+  const offset = (value - Number(range.min)) / step;
+  if (Number(range.step) !== step || value < Number(range.min) ||
+      value > Number(range.max) || Math.abs(offset - Math.round(offset)) > 1e-8) {
+    range.step = String(step);
+    range.min = String(+(value - Math.max(0, ticks(value - low)) * step).toFixed(8));
+    range.max = String(+(value + Math.max(0, ticks(high - value)) * step).toFixed(8));
+  }
+  range.value = String(value);
+}
